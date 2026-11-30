@@ -137,7 +137,11 @@ namespace PulauKabut.Core
         {
             if (IsPlayerStandingOnStone())
             {
-                _warningTimer += dt;
+                // Boot Rawa memberi cengkeraman lebih stabil di batu rawa licin (runtuh ~38% lebih lambat)
+                float rate = (PlayerEquipmentManager.Instance != null && PlayerEquipmentManager.Instance.IsBootRawaActive)
+                    ? 0.62f
+                    : 1f;
+                _warningTimer += dt * rate;
                 if (_warningTimer >= crumbleDelay)
                 {
                     BeginFalling();

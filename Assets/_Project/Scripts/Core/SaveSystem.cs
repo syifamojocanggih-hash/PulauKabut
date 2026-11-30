@@ -18,8 +18,11 @@ namespace PulauKabut.Core
         public string savedTimestamp = string.Empty;
 
         public bool hasLantern;
+        public bool hasBootRawa;
+        public bool hasSuarApung;
         public List<string> collectedShards = new List<string>();
         public List<string> collectedMemories = new List<string>();
+        public List<string> completedSideQuests = new List<string>();
         public bool hasCheckpoint;
         public float checkpointX;
         public float checkpointY;

@@ -28,7 +28,7 @@ namespace PulauKabut.UI
 
         [Tooltip("Radius cakupan dunia (meter) saat peta diperbesar dengan tombol M.")]
         [Min(40f)]
-        [SerializeField] private float maximizedWorldRadius = 115f;
+        [SerializeField] private float maximizedWorldRadius = 155f;
 
         [Tooltip("Transform pemain (kosong = otomatis cari PlayerController saat Start).")]
         [SerializeField] private Transform playerTransform;
@@ -47,7 +47,7 @@ namespace PulauKabut.UI
         private static readonly int WorldBoundsId = Shader.PropertyToID("_WorldBounds");
 
         private const int FowSize = 128;
-        private static readonly Vector4 WorldBounds = new Vector4(-150f, -150f, 250f, 290f);
+        private static readonly Vector4 WorldBounds = new Vector4(-185f, -150f, 370f, 320f);
 
         private Transform _cameraTransform;
         private Camera _minimapCam;

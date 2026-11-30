@@ -78,7 +78,24 @@ namespace PulauKabut.Player
             float targetBodyY = _initialBodyLocalPos.y;
             float targetBodyPitch = 0f;
 
-            if (playerController.IsGliding)
+            if (playerController.IsSwimming)
+            {
+                // Pose berenang di rawa: tubuh condong ke depan, tangan mengayuh, kaki menendang
+                float swimFreq = speedFactor > 0.05f ? 7.5f : 3.2f;
+                _walkCycle += dt * swimFreq;
+                float swing = Mathf.Sin(_walkCycle);
+                float bob = Mathf.Cos(_walkCycle * 2f) * 0.04f;
+
+                targetLeftArmX = -75f + swing * 48f;
+                targetRightArmX = -75f - swing * 48f;
+                targetLeftArmZ = -22f;
+                targetRightArmZ = 22f;
+                targetLeftLegX = swing * 28f;
+                targetRightLegX = -swing * 28f;
+                targetBodyY = _initialBodyLocalPos.y + bob;
+                targetBodyPitch = speedFactor > 0.05f ? 28f : 8f;
+            }
+            else if (playerController.IsGliding)
             {
                 // Pose melayang (glide): kedua lengan terentang lebar tertiup angin, tubuh sedikit condong maju
                 _idleTime += dt * 5f;

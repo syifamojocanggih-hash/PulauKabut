@@ -83,20 +83,33 @@ namespace PulauKabut.Lantern
 
         private bool IsWithinActiveLantern()
         {
+            Vector3 selfPos = transform.position;
+
+            // 1. Cek cahaya Lentera utama pemain
             LanternController lantern = LanternController.ActiveLantern;
-            if (lantern == null || !lantern.IsLit)
+            if (lantern != null && lantern.IsLit)
             {
-                return false;
+                float radius = lantern.CurrentRevealRadius + extraRevealMargin;
+                if (radius > 0.05f && (selfPos - lantern.LanternPosition).sqrMagnitude <= radius * radius)
+                {
+                    return true;
+                }
             }
 
-            float radius = lantern.CurrentRevealRadius + extraRevealMargin;
-            if (radius <= 0.05f)
+            // 2. Cek cahaya Suar Apung yang sedang terpasang di sekitar rawa
+            var beacons = FloatingFlareBeacon.ActiveBeacons;
+            for (int i = 0; i < beacons.Count; i++)
             {
-                return false;
+                FloatingFlareBeacon b = beacons[i];
+                if (b == null) continue;
+                float r = b.RevealRadius + extraRevealMargin;
+                if ((selfPos - b.transform.position).sqrMagnitude <= r * r)
+                {
+                    return true;
+                }
             }
 
-            float distSqr = (transform.position - lantern.LanternPosition).sqrMagnitude;
-            return distSqr <= radius * radius;
+            return false;
         }
 
         private void ApplyRevealedState(bool revealed, bool force)

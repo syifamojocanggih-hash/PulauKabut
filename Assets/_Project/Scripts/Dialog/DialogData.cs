@@ -22,5 +22,14 @@ namespace PulauKabut.Dialog
 
         public string SpeakerName => speakerName;
         public string[] Lines => lines;
+
+        /// <summary>Membuat DialogData ringan saat runtime (berguna untuk dialog dinamis Side Quest).</summary>
+        public static DialogData CreateRuntime(string speaker, params string[] dialogLines)
+        {
+            DialogData data = CreateInstance<DialogData>();
+            data.speakerName = speaker;
+            data.lines = dialogLines;
+            return data;
+        }
     }
 }
