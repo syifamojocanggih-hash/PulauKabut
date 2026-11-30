@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PulauKabut.Lantern;
 using PulauKabut.Player;
+using PulauKabut.Quests;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -105,12 +106,19 @@ namespace PulauKabut.Core
                 slotLabel = isAuto ? "AUTO SAVE" : $"Perjalanan {slotIndex}",
                 checkpointName = cpName,
                 lastSceneName = SceneManager.GetActiveScene().name,
-                hasLantern = LanternController.ActiveLantern != null && LanternController.ActiveLantern.HasLantern
+                hasLantern = LanternController.ActiveLantern != null && LanternController.ActiveLantern.HasLantern,
+                hasBootRawa = PlayerEquipmentManager.Instance != null && PlayerEquipmentManager.Instance.HasBootRawa,
+                hasSuarApung = PlayerEquipmentManager.Instance != null && PlayerEquipmentManager.Instance.HasSuarApung
             };
 
             if (ShardManager.Instance != null)
             {
                 ShardManager.Instance.CopyCollectedIds(data.collectedShards, data.collectedMemories);
+            }
+
+            if (SideQuestManager.Instance != null)
+            {
+                SideQuestManager.Instance.CopyCompletedIds(data.completedSideQuests);
             }
 
             // Auto Save (Slot 0) SELALU memakai koordinat Checkpoint terakhir agar aman & sesuai titik checkpoint!
@@ -165,6 +173,16 @@ namespace PulauKabut.Core
             if (data.hasLantern && LanternController.ActiveLantern != null)
             {
                 LanternController.ActiveLantern.GrantLantern(turnOnImmediately: false);
+            }
+
+            if (PlayerEquipmentManager.Instance != null)
+            {
+                PlayerEquipmentManager.Instance.RestoreFromSave(data.hasBootRawa, data.hasSuarApung);
+            }
+
+            if (SideQuestManager.Instance != null)
+            {
+                SideQuestManager.Instance.RestoreCompletedIds(data.completedSideQuests);
             }
 
             if (ShardManager.Instance != null)

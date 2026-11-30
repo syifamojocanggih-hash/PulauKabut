@@ -75,6 +75,7 @@ namespace PulauKabut.Lantern
         public event Action OnLanternDepleted;
 
         private PlayerInputActions _input;
+        private PlayerController _playerController;
         private MaterialPropertyBlock _corePropBlock;
         private float _rechargeDelayTimer;
         private float _flickerMultiplier = 1f;
@@ -89,6 +90,7 @@ namespace PulauKabut.Lantern
             }
 
             ActiveLantern = this;
+            _playerController = GetComponent<PlayerController>();
             _input = new PlayerInputActions();
             _corePropBlock = new MaterialPropertyBlock();
 
@@ -145,6 +147,12 @@ namespace PulauKabut.Lantern
 
             _input ??= new PlayerInputActions();
 
+            // Padamkan otomatis jika pemain sedang berenang (logika realistis: lentera tidak bisa menyala di air)
+            if (IsLit && _playerController != null && _playerController.IsSwimming)
+            {
+                SetLit(false);
+            }
+
             // Baca tombol Lantern (F / Gamepad Y) hanya jika pemain sudah punya lentera
             if (HasLantern && _input.Player.Lantern.WasPressedThisFrame())
             {
@@ -181,6 +189,14 @@ namespace PulauKabut.Lantern
         public void ToggleLantern()
         {
             if (!HasLantern) return;
+            if (!IsLit && _playerController != null && _playerController.IsSwimming)
+            {
+                Core.PlayerEquipmentManager.Instance?.ShowToast(
+                    "Lentera Tidak Bisa Menyala",
+                    "Naik ke daratan dulu — lentera tidak bisa dinyalakan saat berenang.",
+                    2.0f);
+                return;
+            }
             SetLit(!IsLit);
         }
 
@@ -188,6 +204,7 @@ namespace PulauKabut.Lantern
         public void SetLit(bool lit)
         {
             if (lit && !HasLantern) return;
+            if (lit && _playerController != null && _playerController.IsSwimming) return;
             if (IsLit == lit)
             {
                 return;
