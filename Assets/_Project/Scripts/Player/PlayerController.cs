@@ -44,9 +44,15 @@ namespace PulauKabut.Player
         private bool _lockMoveBasisUntilRelease;
         private Vector3 _lockedCamForward = Vector3.forward;
         private Vector3 _lockedCamRight = Vector3.right;
+        private bool _inSwampWater;
+        private float _waterSurfaceY;
+        private float _swimExitCooldown;
 
         /// <summary>True jika karakter sedang berdiri di atas permukaan yang valid.</summary>
         public bool IsGrounded { get; private set; }
+
+        /// <summary>True jika karakter sedang mengapung / berenang di air rawa.</summary>
+        public bool IsSwimming => _inSwampWater && _swimExitCooldown <= 0f;
 
         /// <summary>Jika true, input gerak sementara ditahan (misal saat momen alur kamera POV 2 berlangsung).</summary>
         public bool InputLocked { get; set; }
@@ -65,6 +71,19 @@ namespace PulauKabut.Player
 
         /// <summary>Vektor kecepatan gabungan (mendatar + vertikal) karakter saat ini.</summary>
         public Vector3 Velocity => _horizontalVelocity + Vector3.up * _verticalVelocity;
+
+        /// <summary>Dipanggil oleh SwampWaterZone saat karakter masuk ke area air rawa.</summary>
+        public void EnterSwampWater(float surfaceY)
+        {
+            _inSwampWater = true;
+            _waterSurfaceY = surfaceY;
+        }
+
+        /// <summary>Dipanggil oleh SwampWaterZone saat karakter keluar dari area air rawa.</summary>
+        public void ExitSwampWater()
+        {
+            _inSwampWater = false;
+        }
 
         private void Awake()
         {
@@ -119,6 +138,10 @@ namespace PulauKabut.Player
             }
 
             float dt = Time.deltaTime;
+            if (_swimExitCooldown > 0f)
+            {
+                _swimExitCooldown = Mathf.Max(0f, _swimExitCooldown - dt);
+            }
 
             ReadInput();
             UpdateGrounded();
@@ -233,7 +256,7 @@ namespace PulauKabut.Player
             // Batasi panjang arah maksimal 1 agar gerak diagonal tidak lebih cepat dari gerak lurus
             Vector3 moveDirection = Vector3.ClampMagnitude(camForward * _moveInput.y + camRight * _moveInput.x, 1f);
             float groundSpeed = _sprintHeld ? settings.SprintSpeed : settings.MoveSpeed;
-            float maxSpeed = IsGliding ? settings.GlideMoveSpeed : groundSpeed;
+            float maxSpeed = IsSwimming ? 2.9f : (IsGliding ? settings.GlideMoveSpeed : groundSpeed);
             Vector3 targetVelocity = moveDirection * maxSpeed;
 
             // Pilih waktu percepatan saat ada input (atau saat glide), dan perlambatan saat tombol dilepas
@@ -271,6 +294,28 @@ namespace PulauKabut.Player
 
         private void UpdateVerticalVelocity(float dt)
         {
+            if (IsSwimming)
+            {
+                IsGliding = false;
+
+                // Tekan Spasi untuk melompat keluar dari air ke tepian batu/akar terdekat
+                if (_jumpPressedThisFrame)
+                {
+                    _verticalVelocity = Mathf.Sqrt(-2f * settings.Gravity * (settings.JumpHeight * 0.92f));
+                    _swimExitCooldown = 0.28f;
+                    _jumpBufferTimer = 0f;
+                    IsGrounded = false;
+                    return;
+                }
+
+                // Gaya apung lembut agar dada & kepala tetap di permukaan air rawa
+                float targetFloatY = _waterSurfaceY - 0.58f;
+                float diff = targetFloatY - transform.position.y;
+                float desiredVy = Mathf.Clamp(diff * 7.5f, -3.5f, 4.5f);
+                _verticalVelocity = Mathf.MoveTowards(_verticalVelocity, desiredVy, 24f * dt);
+                return;
+            }
+
             // Eksekusi lompat jika buffer aktif dan masih dalam coyote time
             if (_jumpBufferTimer > 0f && _coyoteTimer > 0f)
             {

@@ -25874,9 +25874,10 @@ MonoBehaviour:
   m_GameObject: {fileID: 510495091}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: df442e19061bbff4dae1668d811aab86, type: 3}
+  m_Script: {fileID: 11500000, guid: a7b8c9d0e1f24a3b9c8d7e6f5a4b3c2d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PulauKabut.Core.FallRespawnZone
+  m_EditorClassIdentifier: Assembly-CSharp::PulauKabut.Core.SwampWaterZone
+  waterSurfaceY: 1.38
 --- !u!65 &510495094
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -25896,8 +25897,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 140, y: 1.2, z: 92}
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Size: {x: 140, y: 1.65, z: 92}
+  m_Center: {x: 0, y: 0.25, z: 0}
 --- !u!1 &512698804
 GameObject:
   m_ObjectHideFlags: 0
