@@ -61,6 +61,8 @@ namespace PulauKabut.Quests
                 }
             }
 
+            UI.NpcQuestMarker.EnsureOnNpc(gameObject, UI.NpcMarkerKind.SidePlot);
+
             if ((SideQuestManager.Instance != null && SideQuestManager.Instance.IsCompleted(QuestId)) ||
                 (PlayerEquipmentManager.Instance != null && PlayerEquipmentManager.Instance.HasSuarApung))
             {
@@ -91,6 +93,7 @@ namespace PulauKabut.Quests
         public void Interact(GameObject interactor)
         {
             if (!CanInteract) return;
+            GetComponent<UI.NpcQuestMarker>()?.MarkTalked();
             PlayerController pc = interactor != null ? interactor.GetComponent<PlayerController>() : null;
 
             switch (_state)

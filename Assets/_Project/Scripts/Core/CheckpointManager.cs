@@ -15,12 +15,17 @@ namespace PulauKabut.Core
         [Header("Notifikasi Checkpoint")]
         [SerializeField] private float toastDuration = 2.2f;
 
+        [Header("Batas Laut Dalam / Jurang Global")]
+        [Tooltip("Jika pemain (di luar zona renang rawa) tenggelam di bawah ketinggian Y ini, langsung respawn ke Checkpoint terakhir.")]
+        [SerializeField] private float deepOceanRespawnY = -0.35f;
+
         private Vector3 _checkpointPos;
         private Quaternion _checkpointRot = Quaternion.identity;
         private bool _hasCheckpoint;
         private string _lastCheckpointName = "Dermaga";
         private float _toastTimer;
         private GUIStyle _toastStyle;
+        private PlayerController _cachedPlayer;
 
         public bool HasCheckpoint => _hasCheckpoint;
         public Vector3 CheckpointPosition => _checkpointPos;
@@ -42,11 +47,11 @@ namespace PulauKabut.Core
         private void Start()
         {
             // Jadikan posisi awal pemain sebagai checkpoint pertama secara otomatis
-            PlayerController player = FindAnyObjectByType<PlayerController>();
-            if (player != null && !_hasCheckpoint)
+            _cachedPlayer = FindAnyObjectByType<PlayerController>();
+            if (_cachedPlayer != null && !_hasCheckpoint)
             {
-                _checkpointPos = player.transform.position;
-                _checkpointRot = player.transform.rotation;
+                _checkpointPos = _cachedPlayer.transform.position;
+                _checkpointRot = _cachedPlayer.transform.rotation;
                 _hasCheckpoint = true;
             }
         }
@@ -61,6 +66,20 @@ namespace PulauKabut.Core
             if (_toastTimer > 0f)
             {
                 _toastTimer -= Time.unscaledDeltaTime;
+            }
+
+            if (Time.timeScale <= 0f || !_hasCheckpoint) return;
+
+            if (_cachedPlayer == null)
+            {
+                _cachedPlayer = FindAnyObjectByType<PlayerController>();
+                if (_cachedPlayer == null) return;
+            }
+
+            // Jika pemain tenggelam ke laut dalam / jurang (bukan sedang berenang di air rawa), langsung kembalikan ke Checkpoint terakhir
+            if (!_cachedPlayer.IsSwimming && _cachedPlayer.transform.position.y <= deepOceanRespawnY)
+            {
+                RespawnPlayer(_cachedPlayer);
             }
         }
 
@@ -99,6 +118,7 @@ namespace PulauKabut.Core
             CharacterController cc = player.GetComponent<CharacterController>();
             if (cc != null) cc.enabled = false;
 
+            player.ResetMotionOnRespawn();
             player.transform.SetPositionAndRotation(_checkpointPos + Vector3.up * 0.25f, _checkpointRot);
 
             if (cc != null) cc.enabled = true;

@@ -109,6 +109,16 @@ namespace PulauKabut.Player
             _swampMudZoneCount = Mathf.Max(0, _swampMudZoneCount - 1);
         }
 
+        /// <summary>Mereset kecepatan & status air/lumpur saat pemain di-respawn ke Checkpoint.</summary>
+        public void ResetMotionOnRespawn()
+        {
+            _horizontalVelocity = Vector3.zero;
+            _verticalVelocity = 0f;
+            _inSwampWater = false;
+            _swampMudZoneCount = 0;
+            IsGliding = false;
+        }
+
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
@@ -219,11 +229,12 @@ namespace PulauKabut.Player
                 QueryTriggerInteraction.Ignore
             );
 
-            // Dianggap menapak tanah jika mengenai collider DAN kemiringan lereng masih dalam batas slopeLimit
-            if (hasHit && Vector3.Angle(hit.normal, Vector3.up) <= settings.SlopeLimit)
+            // Dianggap menapak tanah jika mengenai collider DAN kemiringan lereng masih dalam batas slopeLimit,
+            // atau fallback ke CharacterController.isGrounded saat berdiri tepat di tepi batu/tangga sempit
+            if ((hasHit && Vector3.Angle(hit.normal, Vector3.up) <= settings.SlopeLimit) || _controller.isGrounded)
             {
                 IsGrounded = true;
-                _groundNormal = hit.normal;
+                _groundNormal = hasHit ? hit.normal : Vector3.up;
             }
             else
             {

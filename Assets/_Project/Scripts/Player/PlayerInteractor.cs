@@ -2,12 +2,14 @@ using PulauKabut.Core;
 using PulauKabut.Dialog;
 using PulauKabut.UI;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace PulauKabut.Player
 {
     /// <summary>
-    /// Mendeteksi objek IInteractable terdekat di sekitar pemain (tanpa alokasi GC di Update),
-    /// menampilkan prompt [E] di layar, dan memicu Interact() saat tombol E ditekan.
+    /// Mendeteksi objek IInteractable terdekat di sekitar pemain (tanpa alokasi GC di Update):
+    /// - Tombol [E] untuk bicara dengan NPC & interaksi mekanisme (tuas, tungku, katrol, pelampung).
+    /// - Tombol [G] khusus untuk mengambil Pecahan Cahaya / Serpihan Ingatan agar tidak bentrok dengan NPC.
     /// </summary>
     public class PlayerInteractor : MonoBehaviour
     {
@@ -25,12 +27,13 @@ namespace PulauKabut.Player
         private readonly GUIContent _promptContent = new GUIContent();
         private PlayerInputActions _input;
         private IInteractable _currentTarget;
+        private LightShardPickup _currentPickupTarget;
         private GUIStyle _pillStyle;
         private GUIStyle _badgeTextStyle;
         private GUIStyle _labelStyle;
         private GUIStyle _shadowLabelStyle;
 
-        /// <summary>Objek interaktif terdekat yang sedang disorot pemain.</summary>
+        /// <summary>Objek interaktif terdekat [E] yang sedang disorot pemain.</summary>
         public IInteractable CurrentTarget => _currentTarget;
 
         private void Awake()
@@ -60,68 +63,103 @@ namespace PulauKabut.Player
             if (Time.timeScale <= 0f || (DialogManager.Instance != null && DialogManager.Instance.IsOpen))
             {
                 _currentTarget = null;
+                _currentPickupTarget = null;
                 return;
             }
 
-            FindNearestInteractable();
+            FindNearestInteractables();
 
-            if (_currentTarget != null && _input.Player.Interact.WasPressedThisFrame())
+            // [E] untuk NPC & interaksi mekanisme (bukan pickup serpihan)
+            if (_currentTarget != null && _currentTarget.CanInteract && _input.Player.Interact.WasPressedThisFrame())
             {
-                _currentTarget.Interact(gameObject);
+                IInteractable target = _currentTarget;
+                target.Interact(gameObject);
+                if (!target.CanInteract) _currentTarget = null;
+            }
+
+            // [G] khusus untuk mengambil Pecahan Cahaya / Serpihan Ingatan (tidak bentrok dengan bicara NPC!)
+            bool pickupPressed = Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame;
+            if (_currentPickupTarget != null && _currentPickupTarget.CanInteract && pickupPressed)
+            {
+                LightShardPickup pickup = _currentPickupTarget;
+                _currentPickupTarget = null;
+                pickup.Interact(gameObject);
             }
         }
 
-        private void FindNearestInteractable()
+        private void FindNearestInteractables()
         {
             Vector3 center = transform.position + Vector3.up * 0.9f;
             int hitCount = Physics.OverlapSphereNonAlloc(center, interactRadius, _hitBuffer, interactMask, QueryTriggerInteraction.Collide);
 
-            IInteractable nearest = null;
-            float bestDistSqr = float.MaxValue;
+            IInteractable nearestInteract = null;
+            float bestInteractDistSqr = float.MaxValue;
+
+            LightShardPickup nearestPickup = null;
+            float bestPickupDistSqr = float.MaxValue;
 
             for (int i = 0; i < hitCount; i++)
             {
                 Collider col = _hitBuffer[i];
-                if (col == null) continue;
+                if (col == null || !col.gameObject.activeInHierarchy) continue;
 
                 IInteractable interactable = col.GetComponentInParent<IInteractable>();
                 if (interactable == null || !interactable.CanInteract) continue;
 
                 float distSqr = (col.transform.position - center).sqrMagnitude;
-                if (distSqr < bestDistSqr)
+
+                if (interactable is LightShardPickup pickup)
                 {
-                    bestDistSqr = distSqr;
-                    nearest = interactable;
+                    if (distSqr < bestPickupDistSqr)
+                    {
+                        bestPickupDistSqr = distSqr;
+                        nearestPickup = pickup;
+                    }
+                }
+                else
+                {
+                    if (distSqr < bestInteractDistSqr)
+                    {
+                        bestInteractDistSqr = distSqr;
+                        nearestInteract = interactable;
+                    }
                 }
             }
 
-            _currentTarget = nearest;
+            _currentTarget = nearestInteract;
+            _currentPickupTarget = nearestPickup;
         }
 
         private void OnGUI()
         {
-            if (_currentTarget == null || Time.timeScale <= 0f)
-            {
-                return;
-            }
+            if (Time.timeScale <= 0f) return;
+            if (DialogManager.Instance != null && DialogManager.Instance.IsOpen) return;
 
-            if (DialogManager.Instance != null && DialogManager.Instance.IsOpen)
-            {
-                return;
-            }
+            bool showInteract = _currentTarget != null && _currentTarget.CanInteract && !string.IsNullOrEmpty(_currentTarget.PromptText);
+            bool showPickup = _currentPickupTarget != null && _currentPickupTarget.CanInteract && !string.IsNullOrEmpty(_currentPickupTarget.PromptText);
+
+            if (!showInteract && !showPickup) return;
 
             EnsureStyles();
 
-            string promptText = _currentTarget.PromptText;
-            if (string.IsNullOrEmpty(promptText))
+            float baseY = Screen.height - 132f;
+            if (showInteract)
             {
-                return;
+                DrawPromptPill("E", _currentTarget.PromptText, baseY);
+                baseY -= 52f;
             }
 
+            if (showPickup)
+            {
+                DrawPromptPill("G", _currentPickupTarget.PromptText, baseY);
+            }
+        }
+
+        private void DrawPromptPill(string keyLabel, string promptText, float yPos)
+        {
             _promptContent.text = promptText;
             Vector2 textSize = _labelStyle.CalcSize(_promptContent);
 
-            // Lebar otomatis mengikuti panjang teks (tidak pernah terpotong!)
             const float h = 44f;
             const float badgeSize = 28f;
             const float leftPad = 12f;
@@ -129,14 +167,12 @@ namespace PulauKabut.Player
             const float rightPad = 20f;
             float w = Mathf.Max(180f, leftPad + badgeSize + gap + textSize.x + rightPad);
 
-            Rect pillRect = new Rect((Screen.width - w) * 0.5f, Screen.height - 132f, w, h);
+            Rect pillRect = new Rect((Screen.width - w) * 0.5f, yPos, w, h);
             GUI.Box(pillRect, GUIContent.none, _pillStyle);
 
-            // Keycap emas chamfered tombol [E] di sisi kiri (gaya HUD Lengkap)
             Rect badgeRect = new Rect(pillRect.x + leftPad, pillRect.y + (h - badgeSize) * 0.5f, badgeSize, badgeSize);
-            GUI.Box(badgeRect, "E", _badgeTextStyle);
+            GUI.Box(badgeRect, keyLabel, _badgeTextStyle);
 
-            // Teks aksi krem + drop shadow tipis agar tajam di atas kabut
             Rect textRect = new Rect(badgeRect.xMax + gap, pillRect.y, textSize.x + 6f, h);
             GUI.Label(new Rect(textRect.x + 1f, textRect.y + 1f, textRect.width, textRect.height), _promptContent, _shadowLabelStyle);
             GUI.Label(textRect, _promptContent, _labelStyle);

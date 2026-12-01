@@ -20,10 +20,20 @@ namespace PulauKabut.Core
         [Tooltip("Collider pijakan jembatan (aktif setelah jembatan terbuka penuh).")]
         [SerializeField] private Collider bridgeWalkCollider;
 
-        [Header("Urutan Aksi Tombol (QTE)")]
-        [Tooltip("Jika true, pemain harus menekan urutan tombol untuk menarik tuas jembatan.")]
+        [Tooltip("Pivot gagang tuas fisik yang ikut tertarik turun saat QTE berlangsung (opsional).")]
+        [SerializeField] private Transform leverHandlePivot;
+
+        [Header("Urutan Aksi Tombol (QTE 2 Tahap)")]
+        [Tooltip("Jika true, pemain menyelesaikan urutan kunci lalu menekan [A] berkali-kali untuk menarik penuh tuas.")]
         [SerializeField] private bool requireKeySequence = true;
-        [SerializeField] private Key[] keySequence = new Key[] { Key.E, Key.W, Key.B, Key.S, Key.A };
+        [SerializeField] private Key[] keySequence = new Key[] { Key.E, Key.W, Key.S };
+
+        [Tooltip("Tombol yang ditekan berkali-kali (mash) pada Tahap 2 agar terasa dramatis & tidak monoton.")]
+        [SerializeField] private Key mashKey = Key.A;
+
+        [Tooltip("Jumlah ketukan tombol mash untuk mencapai 100% tarikan.")]
+        [Range(4, 14)]
+        [SerializeField] private int mashTapsRequired = 8;
 
         [Tooltip("Batas waktu (detik) menyelesaikan urutan tombol sebelum gagal.")]
         [Min(2f)]
@@ -31,30 +41,35 @@ namespace PulauKabut.Core
 
         [Tooltip("Penalti waktu (detik) jika menekan tombol yang salah.")]
         [Min(0f)]
-        [SerializeField] private float wrongKeyPenalty = 0.7f;
+        [SerializeField] private float wrongKeyPenalty = 0.6f;
 
-        [Header("Efek Kamera Tergesa-gesa")]
-        [SerializeField] private float maxShakeAmplitude = 0.14f;
-        [SerializeField] private float shakeFrequency = 28f;
-        [SerializeField] private float urgencyFovZoom = 5.5f;
+        [Header("Efek Kamera Dramatis")]
+        [SerializeField] private float maxShakeAmplitude = 0.22f;
+        [SerializeField] private float shakeFrequency = 32f;
+        [SerializeField] private float urgencyFovZoom = 10.5f;
 
         [Header("Animasi & Notifikasi")]
         [SerializeField] private string promptText = "Tarik Tuas Jembatan Pulau Rahasia";
         [SerializeField] private string unlockTagText = "LOKASI RAHASIA";
         [SerializeField] private string unlockBannerMessage = "NEW SECRET LOCATION UNLOCKED";
-        [SerializeField] private string unlockSubtitle = "Jembatan menuju Pulau Rahasia telah terbuka!";
-        [SerializeField] private float extendDuration = 1.15f;
+        [SerializeField] private string unlockSubtitle = "Jembatan Kayu Tua menuju Pulau Rahasia telah terbuka!";
+        [SerializeField] private float extendDuration = 1.45f;
 
         private bool _isActivated;
         private bool _isAnimating;
         private bool _isPullingSequence;
+        private bool _isMashPhase;
         private bool _justStartedThisFrame;
         private int _stepIndex;
+        private float _mashProgress;
         private float _timeRemaining;
         private float _wrongKeyTimer;
+        private float _hitFlashTimer;
         private float _failBannerTimer;
         private float _extendProgress;
+        private float _letterboxAmount;
         private Vector3 _fullLocalScale = Vector3.one;
+        private Quaternion _leverStartRot = Quaternion.identity;
         private PlayerController _activePlayer;
 
         private Camera _mainCam;
@@ -87,6 +102,16 @@ namespace PulauKabut.Core
             {
                 bridgeWalkCollider.enabled = false;
             }
+
+            if (leverHandlePivot == null)
+            {
+                Transform found = transform.Find("Visual_TuasJelas/Gagang_Tuas_Pivot");
+                if (found != null) leverHandlePivot = found;
+            }
+            if (leverHandlePivot != null)
+            {
+                _leverStartRot = leverHandlePivot.localRotation;
+            }
         }
 
         private void OnDisable()
@@ -108,10 +133,13 @@ namespace PulauKabut.Core
             }
 
             _isPullingSequence = true;
+            _isMashPhase = false;
             _justStartedThisFrame = true;
             _stepIndex = 0;
+            _mashProgress = 0f;
             _timeRemaining = qteTimeLimit;
             _wrongKeyTimer = 0f;
+            _hitFlashTimer = 0.18f;
             _failBannerTimer = 0f;
 
             _mainCam = Camera.main;
@@ -130,9 +158,29 @@ namespace PulauKabut.Core
 
         private void Update()
         {
+            float udt = Time.unscaledDeltaTime;
             if (_failBannerTimer > 0f)
             {
-                _failBannerTimer = Mathf.Max(0f, _failBannerTimer - Time.unscaledDeltaTime);
+                _failBannerTimer = Mathf.Max(0f, _failBannerTimer - udt);
+            }
+            if (_hitFlashTimer > 0f)
+            {
+                _hitFlashTimer = Mathf.Max(0f, _hitFlashTimer - udt);
+            }
+
+            // Animasi sinematik bar hitam atas-bawah saat menarik tuas & jembatan memanjang
+            float targetLetterbox = (_isPullingSequence || _isAnimating) ? 1f : 0f;
+            _letterboxAmount = Mathf.MoveTowards(_letterboxAmount, targetLetterbox, udt * 4.2f);
+
+            // Animasi gagang tuas fisik ikut miring turun sesuai progres tarikan
+            if (leverHandlePivot != null)
+            {
+                float pullRatio = _isActivated ? 1f :
+                    (_isPullingSequence
+                        ? (_isMashPhase ? 0.35f + _mashProgress * 0.65f : (_stepIndex / (float)Mathf.Max(1, keySequence.Length)) * 0.35f)
+                        : 0f);
+                Quaternion targetLeverRot = _leverStartRot * Quaternion.Euler(pullRatio * 52f, 0f, 0f);
+                leverHandlePivot.localRotation = Quaternion.Slerp(leverHandlePivot.localRotation, targetLeverRot, udt * 12f);
             }
 
             if (_isPullingSequence)
@@ -227,16 +275,41 @@ namespace PulauKabut.Core
                 return;
             }
 
+            if (_isMashPhase)
+            {
+                // Sedikit peluruhan tenaga agar pemain harus benar-benar menekan [A] cepat (A-A-A-A!)
+                _mashProgress = Mathf.Max(0f, _mashProgress - Time.unscaledDeltaTime * 0.16f);
+
+                if (kb[mashKey].wasPressedThisFrame)
+                {
+                    _wrongKeyTimer = 0f;
+                    _hitFlashTimer = 0.14f;
+                    _mashProgress = Mathf.Clamp01(_mashProgress + (1f / Mathf.Max(3, mashTapsRequired)));
+                    GameAudioManager.Instance?.PlayUiClick();
+
+                    if (_mashProgress >= 1f)
+                    {
+                        _hitFlashTimer = 0.42f;
+                        FinishSequence();
+                    }
+                }
+                return;
+            }
+
             Key expected = keySequence[_stepIndex];
             if (kb[expected].wasPressedThisFrame)
             {
                 _wrongKeyTimer = 0f;
+                _hitFlashTimer = 0.22f;
                 GameAudioManager.Instance?.PlayUiClick();
                 _stepIndex++;
 
                 if (_stepIndex >= keySequence.Length)
                 {
-                    FinishSequence();
+                    // Masuk ke Tahap 2 Dramatis: tekan [A] berkali-kali (AAAAA!)
+                    _isMashPhase = true;
+                    _mashProgress = 0.08f;
+                    _timeRemaining = Mathf.Max(_timeRemaining + 3.2f, 5.0f);
                 }
                 return;
             }
@@ -313,6 +386,26 @@ namespace PulauKabut.Core
         {
             if (Time.timeScale <= 0f) return;
 
+            // 1. Bar sinematik hitam atas & bawah + kilatan emas singkat saat tarikan dramatis
+            if (_letterboxAmount > 0.005f)
+            {
+                float barH = 54f * _letterboxAmount;
+                Color prevLb = GUI.color;
+                GUI.color = new Color(0.02f, 0.05f, 0.06f, 0.92f * _letterboxAmount);
+                GUI.DrawTexture(new Rect(0f, 0f, Screen.width, barH), StylizedUITheme.SolidTex);
+                GUI.DrawTexture(new Rect(0f, Screen.height - barH, Screen.width, barH), StylizedUITheme.SolidTex);
+                GUI.color = prevLb;
+            }
+
+            if (_hitFlashTimer > 0f)
+            {
+                Color prevFl = GUI.color;
+                float a = Mathf.Clamp01(_hitFlashTimer * 1.4f) * 0.24f;
+                GUI.color = new Color(1f, 0.85f, 0.42f, a);
+                GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), StylizedUITheme.SolidTex);
+                GUI.color = prevFl;
+            }
+
             if (_failBannerTimer > 0f)
             {
                 EnsureQteStyles();
@@ -331,20 +424,19 @@ namespace PulauKabut.Core
 
             EnsureQteStyles();
 
-            int count = keySequence.Length;
-            const float keySize = 44f;
-            const float gap = 14f;
-            float rowW = count * keySize + (count - 1) * gap;
-            float panelW = Mathf.Max(360f, rowW + 64f);
-            const float panelH = 144f;
-
-            // Sedikit getaran visual juga pada panel QTE saat waktu hampir habis
             float urgency = 1f - Mathf.Clamp01(_timeRemaining / Mathf.Max(0.5f, qteTimeLimit));
-            float uiJitterX = urgency > 0.45f ? Mathf.Sin(Time.unscaledTime * 48f) * (urgency * 4f) : 0f;
-            Rect panel = new Rect((Screen.width - panelW) * 0.5f + uiJitterX, Screen.height - panelH - 52f, panelW, panelH);
+            float uiJitterX = (_isMashPhase || urgency > 0.45f)
+                ? Mathf.Sin(Time.unscaledTime * 54f) * ((_isMashPhase ? 3.5f : 0f) + urgency * 4.5f)
+                : 0f;
+
+            float panelW = _isMashPhase ? 430f : Mathf.Max(360f, keySequence.Length * 58f + 64f);
+            const float panelH = 152f;
+            Rect panel = new Rect((Screen.width - panelW) * 0.5f + uiJitterX, Screen.height - panelH - 68f, panelW, panelH);
             GUI.Box(panel, GUIContent.none, _qtePanelStyle);
 
-            string titleText = urgency > 0.55f ? "CEPAT! TARIK TUAS JEMBATAN!" : "TARIK TUAS JEMBATAN RAHASIA";
+            string titleText = _isMashPhase
+                ? $"TEKAN [{mashKey.ToString().ToUpperInvariant()}] BERKALI-KALI!! TARIK PENUH!"
+                : (urgency > 0.55f ? "CEPAT! BUKA KUNCI TUAS!" : "BUKA KUNCI TUAS JEMBATAN KUNO");
             GUI.Label(new Rect(panel.x, panel.y + 10f, panel.width, 24f), titleText, _qteTitleStyle);
 
             // Progress bar waktu mundur (Emas -> Oranye -> Merah)
@@ -360,8 +452,38 @@ namespace PulauKabut.Core
                 : Color.Lerp(new Color(1f, 0.25f, 0.22f, 1f), new Color(1f, 0.62f, 0.20f, 1f), fillRatio * 2f);
             GUI.DrawTexture(new Rect(barBg.x, barBg.y, barW * fillRatio, barBg.height), StylizedUITheme.SolidTex);
 
+            if (_isMashPhase)
+            {
+                // Fase 2 Dramatis: Tombol [A] berdenyut besar + Meteran Tenaga Tarikan (0..100%)
+                float pulse = 1f + 0.14f * Mathf.Sin(Time.unscaledTime * 22f);
+                float btnSize = 54f * pulse;
+                Rect keyRect = new Rect(panel.x + 32f - (btnSize - 54f) * 0.5f, panel.y + 56f - (btnSize - 54f) * 0.5f, btnSize, btnSize);
+                GUI.color = Color.Lerp(StylizedUITheme.GoldAccent, StylizedUITheme.MintAccent, _mashProgress);
+                GUI.Box(keyRect, mashKey.ToString().ToUpperInvariant(), _qteKeyActiveStyle);
+
+                // Bar Tenaga Tarikan di samping tombol [A]
+                float gaugeX = panel.x + 104f;
+                float gaugeW = panel.width - 134f;
+                Rect gaugeBg = new Rect(gaugeX, panel.y + 68f, gaugeW, 24f);
+                GUI.color = new Color(0.05f, 0.12f, 0.14f, 0.92f);
+                GUI.DrawTexture(gaugeBg, StylizedUITheme.SolidTex);
+
+                GUI.color = Color.Lerp(StylizedUITheme.GoldAccent, StylizedUITheme.MintAccent, _mashProgress);
+                GUI.DrawTexture(new Rect(gaugeBg.x + 2f, gaugeBg.y + 2f, (gaugeW - 4f) * _mashProgress, gaugeBg.height - 4f), StylizedUITheme.SolidTex);
+
+                GUI.color = prevCol;
+                GUI.Label(new Rect(gaugeX, panel.y + 94f, gaugeW, 20f), $"Tenaga Tarikan: {Mathf.RoundToInt(_mashProgress * 100f)}%", _qteSubStyle);
+                GUI.Label(new Rect(panel.x + 12f, panel.yMax - 28f, panel.width - 24f, 22f),
+                    $"TEKAN [{mashKey.ToString().ToUpperInvariant()}] TERUS SECEPATNYA!  ·  {_timeRemaining:0.0} dtk", _qteSubStyle);
+                return;
+            }
+
+            int count = keySequence.Length;
+            const float keySize = 44f;
+            const float gap = 14f;
+            float rowW = count * keySize + (count - 1) * gap;
             float startX = panel.x + (panel.width - rowW) * 0.5f;
-            float keyY = panel.y + 54f;
+            float keyY = panel.y + 56f;
 
             for (int i = 0; i < count; i++)
             {
@@ -375,7 +497,7 @@ namespace PulauKabut.Core
                 }
                 else if (i == _stepIndex)
                 {
-                    float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 10f);
+                    float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 12f);
                     GUI.color = _wrongKeyTimer > 0f
                         ? new Color(1f, 0.35f, 0.30f, 1f)
                         : new Color(1f, 0.92f * pulse, 0.50f, 1f);
@@ -393,8 +515,8 @@ namespace PulauKabut.Core
             string expectedLabel = keySequence[_stepIndex].ToString().ToUpperInvariant();
             string sub = _wrongKeyTimer > 0f
                 ? $"Salah tombol! (-{wrongKeyPenalty:0.0}s) Tekan [{expectedLabel}]"
-                : $"Tekan [{expectedLabel}] cepat!  ·  {_timeRemaining:0.0} dtk  ·  [Esc] Batal";
-            GUI.Label(new Rect(panel.x + 12f, panel.yMax - 30f, panel.width - 24f, 22f), sub, _qteSubStyle);
+                : $"Tahap 1: Tekan [{expectedLabel}]  ·  {_timeRemaining:0.0} dtk  ·  [Esc] Batal";
+            GUI.Label(new Rect(panel.x + 12f, panel.yMax - 28f, panel.width - 24f, 22f), sub, _qteSubStyle);
         }
 
         private void EnsureQteStyles()

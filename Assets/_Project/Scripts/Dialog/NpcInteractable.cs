@@ -39,6 +39,7 @@ namespace PulauKabut.Dialog
 
         private PlayerController _currentPlayer;
         private bool _isTransitioning;
+        private NpcQuestMarker _questMarker;
 
         public string PromptText => promptText;
         public bool CanInteract => !_isTransitioning && dialogData != null && (DialogManager.Instance == null || !DialogManager.Instance.IsOpen);
@@ -54,6 +55,22 @@ namespace PulauKabut.Dialog
 
         private void Awake()
         {
+            // Pasang otomatis tanda ? Kuning (Main Alur), ? Biru (Side Alur), atau ! Kuning (NPC Biasa)
+            string lower = $"{name} {promptText}".ToLowerInvariant();
+            NpcMarkerKind kind;
+            if (grantLanternOnDialogComplete || lower.Contains("sauh"))
+            {
+                kind = NpcMarkerKind.MainPlot;
+            }
+            else if (lower.Contains("ujang") || lower.Contains("penjaga") || lower.Contains("jala") || lower.Contains("raka"))
+            {
+                kind = NpcMarkerKind.SidePlot;
+            }
+            else
+            {
+                kind = NpcMarkerKind.AmbientNpc;
+            }
+            _questMarker = NpcQuestMarker.EnsureOnNpc(gameObject, kind);
             SetDialogCameraActive(false);
         }
 
@@ -64,6 +81,7 @@ namespace PulauKabut.Dialog
                 return;
             }
 
+            _questMarker?.MarkTalked();
             _currentPlayer = interactor != null ? interactor.GetComponent<PlayerController>() : null;
 
             if (useFadeTransition && ScreenFader.Instance != null)

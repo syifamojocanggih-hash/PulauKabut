@@ -159,9 +159,10 @@ namespace PulauKabut.Core
             int targetSlot = SaveSystem.PendingLoadSlot;
             SaveSystem.PendingLoadSlot = -1;
 
-            // Jika masuk via MULAI BARU (-2), jangan muat data lama dan buat snapshot Auto Save awal
+            // Jika masuk via MULAI BARU (-2), bersihkan Auto Save lama agar perjalanan baru benar-benar mulai dari 0
             if (targetSlot == -2)
             {
+                SaveSystem.DeleteSlot(SaveSystem.AutoSaveSlotIndex);
                 return;
             }
 

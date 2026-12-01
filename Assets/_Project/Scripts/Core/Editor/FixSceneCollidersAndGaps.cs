@@ -51,32 +51,24 @@ namespace PulauKabut.Core.Editor
 
                 string lowerName = go.name.ToLowerInvariant();
 
-                // 2. Pohon Pinus / Pohon Bakau -> CapsuleCollider padat di batang + bawah tajuk
+                // 2. Pohon Pinus / Pohon Bakau -> MeshCollider persis mengikuti batang + seluruh kerucut daun
                 if (IsTreeRoot(go, lowerName))
                 {
-                    if (!HasSolidColliderInHierarchy(go))
-                    {
-                        CapsuleCollider cc = Undo.AddComponent<CapsuleCollider>(go);
-                        Bounds b = CalculateRendererBounds(go);
-                        if (b.size.sqrMagnitude > 0.01f)
-                        {
-                            Vector3 localCenter = go.transform.InverseTransformPoint(b.center);
-                            float localHeight = b.size.y / Mathf.Max(0.01f, Mathf.Abs(go.transform.lossyScale.y));
-                            float worldHoriz = Mathf.Max(b.size.x, b.size.z);
-                            float avgScaleXZ = (Mathf.Abs(go.transform.lossyScale.x) + Mathf.Abs(go.transform.lossyScale.z)) * 0.5f;
-                            float localRadius = Mathf.Clamp((worldHoriz * 0.28f) / Mathf.Max(0.01f, avgScaleXZ), 0.35f, 1.35f);
+                    // Hapus CapsuleCollider batang lama yang terlalu sempit (bikin kepala masuk ke daun)
+                    CapsuleCollider oldTreeCap = go.GetComponent<CapsuleCollider>();
+                    if (oldTreeCap != null) Undo.DestroyObjectImmediate(oldTreeCap);
 
-                            cc.center = new Vector3(localCenter.x, localCenter.y, localCenter.z);
-                            cc.height = Mathf.Max(2.2f, localHeight);
-                            cc.radius = localRadius;
-                        }
-                        else
+                    MeshFilter[] treeFilters = go.GetComponentsInChildren<MeshFilter>(false);
+                    for (int f = 0; f < treeFilters.Length; f++)
+                    {
+                        MeshFilter mf = treeFilters[f];
+                        if (mf == null || mf.sharedMesh == null) continue;
+                        if (!HasOwnSolidCollider(mf.gameObject))
                         {
-                            cc.center = new Vector3(0f, 2.2f, 0f);
-                            cc.height = 4.5f;
-                            cc.radius = 0.75f;
+                            MeshCollider newMc = Undo.AddComponent<MeshCollider>(mf.gameObject);
+                            newMc.sharedMesh = mf.sharedMesh;
+                            treeCollidersAdded++;
                         }
-                        treeCollidersAdded++;
                     }
                     continue;
                 }
@@ -144,8 +136,11 @@ namespace PulauKabut.Core.Editor
                 }
             }
 
-            // 6. Bersihkan double-collider pada batu pijakan (StepStone_TopVisual) agar kaki karakter tidak nyangkut
+            // 6. Bersihkan double-collider pada batu pijakan (StepStone_TopVisual) & batu setapak dekoratif (Entrance_StepStone)
             int dupStepRemoved = CleanupDuplicateSteppingStoneColliders();
+
+            // 6b. Haluskan pinggir kiri-kanan tanjakan pintu masuk Desa Pelita (Entrance_EarthRampCore) agar tidak ada dinding vertikal
+            bool entranceRampFixed = SmoothEntranceEarthRamp();
 
             // 7. Tutup kolong bawah pulau SM_CozyIsland agar pemain tidak bisa berenang masuk/nyangkut di bawah pulau
             int underhangFixed = EnsureIslandUnderhangBlockers();
@@ -159,7 +154,7 @@ namespace PulauKabut.Core.Editor
             EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
 
             Debug.Log($"[{nameof(FixSceneCollidersAndGaps)}] Selesai! " +
-                      $"MeshCollider +{meshCollidersAdded}, BrokenRemoved -{brokenCollidersRemoved}, DupStepRemoved -{dupStepRemoved}, UnderhangFixed={underhangFixed}, " +
+                      $"MeshCollider +{meshCollidersAdded}, BrokenRemoved -{brokenCollidersRemoved}, DupStepRemoved -{dupStepRemoved}, EntranceRampFixed={entranceRampFixed}, UnderhangFixed={underhangFixed}, " +
                       $"TreeCollider +{treeCollidersAdded}, BushCollider +{bushCollidersAdded}, " +
                       $"LampCollider +{lampCollidersAdded}, NaturalShores={naturalShores}, SwampWaterMat={waterMatName}");
         }
@@ -174,19 +169,80 @@ namespace PulauKabut.Core.Editor
                 if (t == null) continue;
                 string lower = t.name.ToLowerInvariant();
 
-                // 1. Hapus MeshCollider ganda pada StepStone_TopVisual (parent FogSteppingCap sudah punya collider sendiri)
-                if (lower == "stepstone_topvisual")
+                // 1. Hapus MeshCollider ganda pada StepStone_TopVisual & batu setapak dekoratif Entrance_StepStone_01..07
+                if (lower == "stepstone_topvisual" || lower.StartsWith("entrance_stepstone"))
                 {
-                    MeshCollider mc = t.GetComponent<MeshCollider>();
-                    if (mc != null)
+                    Collider[] cols = t.GetComponents<Collider>();
+                    for (int c = 0; c < cols.Length; c++)
                     {
-                        Undo.DestroyObjectImmediate(mc);
+                        Undo.DestroyObjectImmediate(cols[c]);
                         fixedCount++;
                     }
                     continue;
                 }
             }
             return fixedCount;
+        }
+
+        private static bool SmoothEntranceEarthRamp()
+        {
+            GameObject rampObj = GameObject.Find("Entrance_EarthRampCore");
+            if (rampObj == null) return false;
+
+            MeshFilter mf = rampObj.GetComponent<MeshFilter>();
+            if (mf == null) return false;
+
+            // Buat mesh trapesium landai di kiri-kanan (x: -0.5..+0.5 di atas, melebar jadi -0.82..+0.82 di bawah)
+            // sehingga tidak ada sudut vertikal 90 derajat yang menghalangi langkah menyamping!
+            const string meshPath = "Assets/_Project/Art/Models/Environment/OrganicIslands/Mesh_BeveledEntranceRamp.asset";
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            if (existing != null) AssetDatabase.DeleteAsset(meshPath);
+
+            Mesh m = new Mesh { name = "Mesh_BeveledEntranceRamp" };
+            Vector3[] v =
+            {
+                // Atas (rata y = +0.5, lebar -0.5..+0.5)
+                new Vector3(-0.50f,  0.50f, -0.50f), // 0
+                new Vector3( 0.50f,  0.50f, -0.50f), // 1
+                new Vector3( 0.50f,  0.50f,  0.50f), // 2
+                new Vector3(-0.50f,  0.50f,  0.50f), // 3
+                // Bawah (lebar melebar ke samping & depan-belakang supaya sisi kiri/kanan miring landai!)
+                new Vector3(-0.92f, -0.50f, -0.62f), // 4
+                new Vector3( 0.92f, -0.50f, -0.62f), // 5
+                new Vector3( 0.92f, -0.50f,  0.62f), // 6
+                new Vector3(-0.92f, -0.50f,  0.62f), // 7
+            };
+            int[] tris =
+            {
+                // Atas
+                0, 3, 2,  0, 2, 1,
+                // Kiri (landai)
+                0, 4, 7,  0, 7, 3,
+                // Kanan (landai)
+                1, 2, 6,  1, 6, 5,
+                // Depan (-Z)
+                0, 1, 5,  0, 5, 4,
+                // Belakang (+Z)
+                3, 7, 6,  3, 6, 2,
+                // Bawah
+                4, 5, 6,  4, 6, 7
+            };
+            m.vertices = v;
+            m.triangles = tris;
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+
+            AssetDatabase.CreateAsset(m, meshPath);
+            AssetDatabase.SaveAssets();
+
+            Undo.RecordObject(mf, "Haluskan Tanjakan Pintu Masuk");
+            mf.sharedMesh = m;
+
+            MeshCollider mc = rampObj.GetComponent<MeshCollider>();
+            if (mc == null) mc = Undo.AddComponent<MeshCollider>(rampObj);
+            mc.sharedMesh = m;
+
+            return true;
         }
 
         private static int EnsureIslandUnderhangBlockers()
@@ -221,6 +277,9 @@ namespace PulauKabut.Core.Editor
                 const string blockerName = "Island_UnderhangBlocker";
                 Transform oldBlocker = t.Find(blockerName);
                 if (oldBlocker != null) Undo.DestroyObjectImmediate(oldBlocker.gameObject);
+
+                // Hanya pasang penutup kolong pada pulau yang benar-benar berada di permukaan air (bukan teras bukit tinggi seperti PulauRahasia_Puncak!)
+                if (b.min.y > 2.2f || lower.Contains("puncak") || lower.Contains("terastengah")) continue;
 
                 // Pasang fondasi silinder padat tepat di bawah bibir rumput hingga dasar air
                 // supaya bagian kolong yang mengerucut tertutup rapat (pemain tidak bisa nyelip ke bawah pulau!)
@@ -414,8 +473,8 @@ namespace PulauKabut.Core.Editor
             if (go.transform.parent != null && IsSolidMeshProp(go.transform.parent.gameObject, go.transform.parent.name.ToLowerInvariant()))
                 return false;
 
-            // Jangan tambah MeshCollider anak pada StepStone_TopVisual atau batu pijakan yang sudah punya BoxCollider/FogRevealable
-            if (lowerName == "stepstone_topvisual" || lowerName.Contains("fogsteppingcap") ||
+            // Jangan tambah MeshCollider anak pada StepStone_TopVisual, batu setapak dekoratif Entrance_StepStone, atau batu pijakan yang sudah punya BoxCollider/FogRevealable
+            if (lowerName == "stepstone_topvisual" || lowerName.StartsWith("entrance_stepstone") || lowerName.Contains("fogsteppingcap") ||
                 ((lowerName.Contains("jejakbatu") || lowerName.Contains("stepstone") || lowerName.Contains("steppingstone")) &&
                 go.GetComponent<BoxCollider>() != null))
             {

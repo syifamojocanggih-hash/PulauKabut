@@ -71,6 +71,8 @@ namespace PulauKabut.Quests
                 winch.OnWinchPulled += HandleWinchPulled;
             }
 
+            UI.NpcQuestMarker.EnsureOnNpc(gameObject, UI.NpcMarkerKind.SidePlot);
+
             // Jika sudah selesai dari SaveSystem, sinkronkan tampilan dunia
             if ((SideQuestManager.Instance != null && SideQuestManager.Instance.IsCompleted(QuestId)) ||
                 (PlayerEquipmentManager.Instance != null && PlayerEquipmentManager.Instance.HasBootRawa))
@@ -113,6 +115,7 @@ namespace PulauKabut.Quests
         public void Interact(GameObject interactor)
         {
             if (!CanInteract) return;
+            GetComponent<UI.NpcQuestMarker>()?.MarkTalked();
             PlayerController pc = interactor != null ? interactor.GetComponent<PlayerController>() : null;
 
             switch (_state)
