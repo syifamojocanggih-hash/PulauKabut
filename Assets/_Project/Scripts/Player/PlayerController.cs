@@ -47,6 +47,8 @@ namespace PulauKabut.Player
         private bool _inSwampWater;
         private float _waterSurfaceY;
         private float _swimExitCooldown;
+        private float _swimStamina = 1f;
+        private const float MaxSwampSwimSeconds = 10f;
         private int _swampMudZoneCount;
         private float _mudSpeedMultiplier = 0.36f;
         private float _mudJumpMultiplier = 0.32f;
@@ -56,6 +58,12 @@ namespace PulauKabut.Player
 
         /// <summary>True jika karakter sedang mengapung / berenang di air rawa.</summary>
         public bool IsSwimming => _inSwampWater && _swimExitCooldown <= 0f;
+
+        /// <summary>Sisa stamina/napas berenang di rawa (0..1, maksimal 10 detik).</summary>
+        public float SwimStaminaNormalized => _swimStamina;
+
+        /// <summary>Sisa waktu berenang di rawa dalam detik (0..10).</summary>
+        public float SwimSecondsRemaining => _swimStamina * MaxSwampSwimSeconds;
 
         /// <summary>True jika karakter sedang menginjak zona Lumpur Bakau.</summary>
         public bool IsInSwampMud => _swampMudZoneCount > 0;
@@ -115,6 +123,7 @@ namespace PulauKabut.Player
             _horizontalVelocity = Vector3.zero;
             _verticalVelocity = 0f;
             _inSwampWater = false;
+            _swimStamina = 1f;
             _swampMudZoneCount = 0;
             IsGliding = false;
         }
@@ -175,6 +184,25 @@ namespace PulauKabut.Player
             if (_swimExitCooldown > 0f)
             {
                 _swimExitCooldown = Mathf.Max(0f, _swimExitCooldown - dt);
+            }
+
+            // Hitung batas 10 detik berenang di rawa: jika tidak segera naik, tenggelam & kembali ke Checkpoint
+            if (IsSwimming)
+            {
+                _swimStamina = Mathf.Max(0f, _swimStamina - dt / MaxSwampSwimSeconds);
+                if (_swimStamina <= 0f)
+                {
+                    Core.PlayerEquipmentManager.Instance?.ShowToast(
+                        "Tenggelam di Air Rawa!",
+                        "Terlalu lama berenang (10 dtk). Kembali ke Checkpoint terakhir.",
+                        3.0f);
+                    Core.CheckpointManager.Instance?.RespawnPlayer(this);
+                    return;
+                }
+            }
+            else if (_swimStamina < 1f)
+            {
+                _swimStamina = Mathf.Min(1f, _swimStamina + dt * 0.55f);
             }
 
             ReadInput();

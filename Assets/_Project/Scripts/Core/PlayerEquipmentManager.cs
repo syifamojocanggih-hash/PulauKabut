@@ -308,6 +308,33 @@ namespace PulauKabut.Core
                 GUI.Label(warnRect, msg, _mudWarnStyle);
             }
 
+            // 1b. Bar Stamina / Batas 10 Detik Berenang di Rawa (muncul saat berenang)
+            if (_player != null && _player.IsSwimming)
+            {
+                float stamina = _player.SwimStaminaNormalized;
+                float secs = _player.SwimSecondsRemaining;
+                float w = 300f;
+                float h = 44f;
+                Rect swimRect = new Rect((Screen.width - w) * 0.5f, Screen.height - 188f, w, h);
+                GUI.DrawTexture(swimRect, StylizedUITheme.MintPanelTex);
+
+                Color prevCol = GUI.color;
+                Rect barBg = new Rect(swimRect.x + 14f, swimRect.y + 26f, w - 28f, 10f);
+                GUI.color = new Color(0.05f, 0.12f, 0.14f, 0.9f);
+                GUI.DrawTexture(barBg, StylizedUITheme.SolidTex);
+
+                GUI.color = stamina > 0.35f
+                    ? StylizedUITheme.MintAccent
+                    : Color.Lerp(new Color(1f, 0.25f, 0.20f, 1f), StylizedUITheme.GoldAccent, stamina / 0.35f);
+                GUI.DrawTexture(new Rect(barBg.x, barBg.y, barBg.width * stamina, barBg.height), StylizedUITheme.SolidTex);
+                GUI.color = prevCol;
+
+                string swimLabel = secs <= 3.5f
+                    ? $"SEGERA NAIK! Napas Rawa: {secs:0.0} dtk"
+                    : $"Berenang di Rawa — {secs:0.0} dtk (Spasi untuk naik)";
+                GUI.Label(new Rect(swimRect.x + 10f, swimRect.y + 4f, w - 20f, 20f), swimLabel, _mudWarnStyle);
+            }
+
             // 2. Quick-Slot Perlengkapan di kanan bawah (hanya tampil jika minimal 1 item sudah dibuka)
             if (HasBootRawa || HasSuarApung)
             {

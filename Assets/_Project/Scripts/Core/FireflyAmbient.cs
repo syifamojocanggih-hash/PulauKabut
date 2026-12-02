@@ -56,6 +56,16 @@ namespace PulauKabut.Core
             _renderers = GetComponentsInChildren<Renderer>(true);
         }
 
+        private void OnEnable()
+        {
+            // Pastikan MaterialPropertyBlock & cache renderer aman setelah domain reload di Editor
+            _mpb = new MaterialPropertyBlock();
+            if (_renderers == null || _renderers.Length == 0)
+            {
+                _renderers = GetComponentsInChildren<Renderer>(true);
+            }
+        }
+
         private void Update()
         {
             float time = Time.time;
@@ -82,6 +92,7 @@ namespace PulauKabut.Core
             // Pendar ekor redup hangat (tidak silau, cukup agar kunang-kunang terlihat hidup)
             if (_renderers != null && _renderers.Length > 0)
             {
+                _mpb ??= new MaterialPropertyBlock();
                 float pulse = 0.5f + 0.5f * Mathf.Sin(time * glowPulseSpeed + _phase);
                 float glow = Mathf.Lerp(minGlow, maxGlow, pulse);
                 _mpb.SetColor(EmissionColorId, glowColor * glow);

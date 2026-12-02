@@ -16,8 +16,8 @@ namespace PulauKabut.Core
         [SerializeField] private float toastDuration = 2.2f;
 
         [Header("Batas Laut Dalam / Jurang Global")]
-        [Tooltip("Jika pemain (di luar zona renang rawa) tenggelam di bawah ketinggian Y ini, langsung respawn ke Checkpoint terakhir.")]
-        [SerializeField] private float deepOceanRespawnY = -0.35f;
+        [Tooltip("Jika pemain (di luar zona renang rawa) menyentuh laut biru (Y <= 0.38m), langsung respawn ke Checkpoint terakhir.")]
+        [SerializeField] private float deepOceanRespawnY = 0.38f;
 
         private Vector3 _checkpointPos;
         private Quaternion _checkpointRot = Quaternion.identity;

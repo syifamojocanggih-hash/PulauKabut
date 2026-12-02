@@ -1,4 +1,5 @@
 using PulauKabut.Dialog;
+using PulauKabut.Player;
 using UnityEngine;
 
 namespace PulauKabut.UI
@@ -20,16 +21,18 @@ namespace PulauKabut.UI
     /// - Main Plot: Tanda Tanya Kuning (?)
     /// - Side Plot / Side Quest: Tanda Tanya Biru (?)
     /// - NPC Biasa: Tanda Seru Kuning (!)
-    /// Otomatis hilang setelah pemain mengajak NPC tersebut berbicara.
+    /// Hanya muncul halus saat pemain mendekat (tidak tembus kabut dari jauh) dan hilang setelah diajak bicara.
     /// </summary>
     public class NpcQuestMarker : MonoBehaviour
     {
         [SerializeField] private NpcMarkerKind markerKind = NpcMarkerKind.AmbientNpc;
         [SerializeField] private float heightOffset = 2.45f;
-        [SerializeField] private float maxVisibleDistance = 30f;
+        [SerializeField] private float fadeStartDistance = 10.5f;
+        [SerializeField] private float fullVisibleDistance = 7.5f;
 
         private bool _hasTalked;
         private Camera _cam;
+        private static Transform _cachedPlayer;
         private GUIStyle _symbolStyle;
         private GUIStyle _shadowStyle;
 
@@ -66,11 +69,21 @@ namespace PulauKabut.UI
             if (_cam == null) _cam = Camera.main;
             if (_cam == null) return;
 
+            if (_cachedPlayer == null)
+            {
+                PlayerController pc = FindAnyObjectByType<PlayerController>();
+                if (pc != null) _cachedPlayer = pc.transform;
+            }
+            if (_cachedPlayer == null) return;
+
+            float playerDist = Vector3.Distance(_cachedPlayer.position, transform.position);
+            if (playerDist >= fadeStartDistance) return;
+
+            float alpha = Mathf.Clamp01(Mathf.InverseLerp(fadeStartDistance, fullVisibleDistance, playerDist));
+            if (alpha <= 0.02f) return;
+
             float bob = Mathf.Sin(Time.time * 3.2f + transform.position.x) * 0.10f;
             Vector3 worldPos = transform.position + Vector3.up * (heightOffset + bob);
-
-            float distSqr = (_cam.transform.position - worldPos).sqrMagnitude;
-            if (distSqr > maxVisibleDistance * maxVisibleDistance) return;
 
             Vector3 screenPos = _cam.WorldToScreenPoint(worldPos);
             if (screenPos.z <= 0.1f) return;
@@ -82,18 +95,19 @@ namespace PulauKabut.UI
 
             string symbol = markerKind == NpcMarkerKind.AmbientNpc ? "!" : "?";
             Color col = markerKind == NpcMarkerKind.SidePlot
-                ? new Color(0.28f, 0.76f, 1.00f, 1f)  // Biru cerah untuk Side Alur / Side Quest
-                : new Color(1.00f, 0.84f, 0.20f, 1f); // Kuning emas untuk Main Alur (?) & NPC Biasa (!)
+                ? new Color(0.28f, 0.76f, 1.00f, alpha)  // Biru cerah untuk Side Alur / Side Quest
+                : new Color(1.00f, 0.84f, 0.20f, alpha); // Kuning emas untuk Main Alur (?) & NPC Biasa (!)
 
             const float boxSize = 42f;
             Rect r = new Rect(guiX - boxSize * 0.5f, guiY - boxSize * 0.5f, boxSize, boxSize);
 
-            // Outline gelap tebal supaya tajam & mudah terlihat di atas langit/kabut
+            // Outline gelap tebal supaya tajam & mudah terlihat saat sudah dekat
+            Color prev = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
             GUI.Label(new Rect(r.x + 2f, r.y + 2f, r.width, r.height), symbol, _shadowStyle);
             GUI.Label(new Rect(r.x - 1.5f, r.y + 1.5f, r.width, r.height), symbol, _shadowStyle);
             GUI.Label(new Rect(r.x + 1.5f, r.y - 1.5f, r.width, r.height), symbol, _shadowStyle);
 
-            Color prev = GUI.color;
             GUI.color = col;
             GUI.Label(r, symbol, _symbolStyle);
             GUI.color = prev;

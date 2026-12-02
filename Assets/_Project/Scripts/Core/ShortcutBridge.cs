@@ -521,7 +521,13 @@ namespace PulauKabut.Core
 
         private void EnsureQteStyles()
         {
-            if (_qtePanelStyle != null) return;
+            if (_qtePanelStyle != null &&
+                _qtePanelStyle.normal.background != null &&
+                _qteKeyActiveStyle != null &&
+                _qteKeyActiveStyle.normal.background != null)
+            {
+                return;
+            }
             _qtePanelStyle = StylizedUITheme.CreateGoldPanelStyle(14, TextAnchor.UpperCenter, 16, 12);
             _qteTitleStyle = StylizedUITheme.CreateHeadingLabelStyle(15, StylizedUITheme.GoldAccent, TextAnchor.MiddleCenter);
             _qteSubStyle = StylizedUITheme.CreateBodyLabelStyle(13, StylizedUITheme.CreamText, TextAnchor.MiddleCenter);

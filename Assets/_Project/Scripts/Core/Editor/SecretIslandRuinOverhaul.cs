@@ -63,6 +63,9 @@ namespace PulauKabut.Core.Editor
             // 2b. Perjelas visual Tuas_Jembatan_Rahasia agar mencolok & langsung terlihat di dermaga
             EnhanceBridgeLeverVisual(secretRoot.transform, ancientStoneMat, weatheredWoodMat, candleFlameMat);
 
+            // 2c. Geser batu karang & pohon yang menembus papan kayu Dermaga_Tuas_Rahasia ke tepi rumput kiri/kanan
+            ClearObstructionsOnSecretPier(secretRoot.transform);
+
             // 3. Pecah bentuk bulat pulau & bangun Reruntuhan Kuil Batu Kuno Berlumut + 8 Kelelawar
             int batCount = BuildAncientRuinColonnadeAndBats(secretRoot.transform, ancientStoneMat, mossMat, batMat);
 
@@ -400,6 +403,66 @@ namespace PulauKabut.Core.Editor
                     seqProp.GetArrayElementAtIndex(2).intValue = (int)UnityEngine.InputSystem.Key.S;
                 }
                 so.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
+
+        private static void ClearObstructionsOnSecretPier(Transform secretRoot)
+        {
+            Transform bridgeSection = secretRoot.Find("01_Petunjuk_Dan_Jembatan_Tuas");
+            if (bridgeSection == null) return;
+
+            Transform pier = bridgeSection.Find("Dermaga_Tuas_Rahasia");
+            if (pier == null) return;
+
+            // Hitung bounds dunia dermaga (diperlebar sedikit agar batu/pohon benar-benar keluar dari papan kayu)
+            Bounds pierBounds = new Bounds(pier.position, new Vector3(6.2f, 4.0f, 5.2f));
+            Renderer[] pierRends = pier.GetComponentsInChildren<Renderer>(false);
+            if (pierRends.Length > 0)
+            {
+                pierBounds = pierRends[0].bounds;
+                for (int i = 1; i < pierRends.Length; i++) pierBounds.Encapsulate(pierRends[i].bounds);
+                pierBounds.Expand(new Vector3(0.6f, 2.5f, 0.6f));
+            }
+
+            // Geser setiap batu atau pohon yang menembus papan dermaga ke samping utara/selatan (sumbu Z dunia) menjauh dari dermaga
+            Transform[] all = Object.FindObjectsByType<Transform>();
+            int moved = 0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                Transform t = all[i];
+                if (t == null || t == pier || t.IsChildOf(pier)) continue;
+
+                string lower = t.name.ToLowerInvariant();
+                bool isRockOrTree =
+                    lower.Contains("karang_penyamaran") || lower.Contains("pohon_penyamaran") ||
+                    lower.StartsWith("sm_cozyrock") || lower.StartsWith("sm_cozypinetree") ||
+                    lower.Contains("desa_rock") || lower.Contains("desa_tree") || lower.Contains("desa_pine") ||
+                    (lower.Contains("rock") && !lower.Contains("cliff")) || lower.Contains("pinetree");
+
+                if (!isRockOrTree) continue;
+                // Hanya proses root objek prop (bukan child submesh-nya)
+                if (t.parent != null && (t.parent.name.ToLowerInvariant().Contains("rock") || t.parent.name.ToLowerInvariant().Contains("tree") || t.parent.name.ToLowerInvariant().Contains("karang") || t.parent.name.ToLowerInvariant().Contains("pohon")))
+                    continue;
+
+                Renderer[] objRends = t.GetComponentsInChildren<Renderer>(false);
+                if (objRends.Length == 0) continue;
+                Bounds objBounds = objRends[0].bounds;
+                for (int r = 1; r < objRends.Length; r++) objBounds.Encapsulate(objRends[r].bounds);
+
+                if (pierBounds.Intersects(objBounds))
+                {
+                    Undo.RecordObject(t, "Geser Batu/Pohon dari Dermaga Rahasia");
+                    // Dorong keluar ke sisi utara atau selatan dermaga agar mesh-nya benar-benar tidak menyentuh papan kayu
+                    float dirZ = (objBounds.center.z >= pierBounds.center.z) ? 1f : -1f;
+                    float targetZ = pierBounds.center.z + dirZ * (pierBounds.extents.z + objBounds.extents.z + 0.8f);
+                    t.position = new Vector3(t.position.x, t.position.y, targetZ);
+                    moved++;
+                }
+            }
+
+            if (moved > 0)
+            {
+                Debug.Log($"[{nameof(SecretIslandRuinOverhaul)}] Menggeser {moved} batu/pohon yang menembus papan Dermaga_Tuas_Rahasia.");
             }
         }
 

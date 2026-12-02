@@ -12,6 +12,17 @@ namespace PulauKabut.Core
         [Tooltip("Ketinggian permukaan air rawa (meter).")]
         [SerializeField] private float waterSurfaceY = 1.38f;
 
+        [Tooltip("Batas selatan cekungan rawa (Z < nilai ini dianggap Laut Biru, bukan Rawa!).")]
+        [SerializeField] private float minSwampWorldZ = -34.5f;
+
+        private bool IsValidSwampArea(PlayerController player)
+        {
+            if (player == null) return false;
+            Vector3 p = player.transform.position;
+            // Validasi ketat: harus di cekungan rawa (Z >= -34.5) & di atas elevasi laut biru (y >= 0.45)
+            return p.z >= minSwampWorldZ && p.y >= 0.45f;
+        }
+
         private void Reset()
         {
             Collider col = GetComponent<Collider>();
@@ -22,7 +33,8 @@ namespace PulauKabut.Core
         {
             if (other.TryGetComponent<PlayerController>(out PlayerController player))
             {
-                player.EnterSwampWater(waterSurfaceY);
+                if (IsValidSwampArea(player)) player.EnterSwampWater(waterSurfaceY);
+                else player.ExitSwampWater();
             }
         }
 
@@ -30,7 +42,8 @@ namespace PulauKabut.Core
         {
             if (other.TryGetComponent<PlayerController>(out PlayerController player))
             {
-                player.EnterSwampWater(waterSurfaceY);
+                if (IsValidSwampArea(player)) player.EnterSwampWater(waterSurfaceY);
+                else player.ExitSwampWater();
             }
         }
 

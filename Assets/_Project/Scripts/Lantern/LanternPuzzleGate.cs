@@ -1,3 +1,4 @@
+using PulauKabut.Core;
 using UnityEngine;
 
 namespace PulauKabut.Lantern
@@ -6,7 +7,7 @@ namespace PulauKabut.Lantern
     /// Gerbang batu teka-teki yang baru terbuka setelah seluruh LanternBrazier yang terhubung dinyalakan.
     /// Bergerak turun secara halus ke dalam tanah tanpa alokasi memori di Update.
     /// </summary>
-    public class LanternPuzzleGate : MonoBehaviour
+    public class LanternPuzzleGate : MonoBehaviour, IInteractable
     {
         [Header("Syarat Pembuka Gerbang")]
         [Tooltip("Daftar tungku pelita yang harus dinyalakan semua untuk membuka gerbang ini.")]
@@ -20,6 +21,31 @@ namespace PulauKabut.Lantern
         [SerializeField] private float openSpeed = 2.6f;
 
         public bool IsOpen { get; private set; }
+
+        public string PromptText => $"Gerbang Air Terjun Terkunci ({CountLitBraziers()}/{(requiredBraziers != null ? requiredBraziers.Length : 2)} Tungku Rawa Timur)";
+        public bool CanInteract => !IsOpen;
+
+        public void Interact(GameObject interactor)
+        {
+            if (IsOpen) return;
+            int lit = CountLitBraziers();
+            int total = requiredBraziers != null ? requiredBraziers.Length : 2;
+            PlayerEquipmentManager.Instance?.ShowToast(
+                "Gerbang Air Terjun Terkunci",
+                $"Nyalakan semua Tungku Pelita di Rawa Timur ({lit}/{total}) dengan Lentera [F] + [E] untuk membuka gua di balik air terjun!",
+                3.5f);
+        }
+
+        private int CountLitBraziers()
+        {
+            if (requiredBraziers == null) return 0;
+            int lit = 0;
+            for (int i = 0; i < requiredBraziers.Length; i++)
+            {
+                if (requiredBraziers[i] != null && requiredBraziers[i].IsLit) lit++;
+            }
+            return lit;
+        }
 
         private Vector3 _closedPosition;
         private Vector3 _openPosition;
